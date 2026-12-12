@@ -51,17 +51,19 @@ export default function Home() {
       setError(null);
       setAlertMsg(null);
       try {
-        const res = await fetch(
-          `/api/search?${new URLSearchParams({
-            origin: f.origin,
-            destination: f.destination,
-            departDate: f.departDate,
-            adults: String(f.adults),
-            cabin: f.cabin,
-            hourlyValueCny: String(f.hourlyValueCny),
-            preferDirect: f.preferDirect ? "1" : "0",
-          })}`,
-        );
+        const params = new URLSearchParams({
+          origin: f.origin,
+          destination: f.destination,
+          departDate: f.departDate,
+          adults: String(f.adults),
+          cabin: f.cabin,
+          hourlyValueCny: String(f.hourlyValueCny),
+          preferDirect: f.preferDirect ? "1" : "0",
+        });
+        if (f.tripType === "roundtrip" && f.returnDate) {
+          params.set("returnDate", f.returnDate);
+        }
+        const res = await fetch(`/api/search?${params}`);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "搜索失败");
         setResult(json);
@@ -182,16 +184,18 @@ export default function Home() {
             <h2 className="font-display text-3xl md:text-4xl">行程候选</h2>
             <p className="mt-2 text-sm text-ink-700/65">
               {result
-                ? `${result.mode === "live" ? "含实时源" : "样本行情"} · 更新于 ${result.tickAgeSec}s 前 · ${result.offers.length} 条`
+                ? `${result.query.returnDate ? "往返" : "单程"} · ${result.mode === "live" ? "含实时源" : "样本行情"} · 更新于 ${result.tickAgeSec}s 前 · ${result.offers.length} 条`
                 : "正在拉取多源报价…"}
             </p>
           </div>
-          {result?.mode === "sample" && (
-            <p className="max-w-sm text-xs leading-relaxed text-ink-700/55">
-              当前展示样本分钟级行情。配置 Amadeus 后可叠加全球 GDS
-              实时报价；中国 OTA 适配层已预留。
-            </p>
-          )}
+          <p className="max-w-sm text-xs leading-relaxed text-ink-700/55">
+            样本价仅供参考。点击报价按钮跳转 Trip.com / Google 航班 / Kayak / Skyscanner
+            网页列表，免登录即可查看航班与价格
+            {form.tripType === "roundtrip"
+              ? `；当前往返 ${form.departDate} → ${form.returnDate}`
+              : ""}
+            。
+          </p>
         </div>
 
         {error && (
@@ -206,18 +210,38 @@ export default function Home() {
         )}
 
         <div className="mb-10">
+          {form.tripType === "roundtrip" && (
+            <p className="mb-2 text-xs text-ink-700/55">
+              下方日期条只改<strong className="font-medium text-ink-800">去程</strong>
+              ；返程请在顶部「返程日期」中选择（当前 {form.returnDate}）。
+            </p>
+          )}
           <CalendarStrip
             days={calendar}
             selected={form.departDate}
             onSelect={(date) => {
               const next = { ...form, departDate: date };
+              if (form.tripType === "roundtrip" && form.returnDate < date) {
+                next.returnDate = date;
+              }
               setForm(next);
               void runSearch(next);
             }}
           />
         </div>
 
-        <OfferList offers={result?.offers ?? []} onAlert={onAlert} />
+        <OfferList
+          offers={result?.offers ?? []}
+          onAlert={onAlert}
+          query={{
+            origin: form.origin,
+            destination: form.destination,
+            departDate: form.departDate,
+            returnDate:
+              form.tripType === "roundtrip" ? form.returnDate : undefined,
+            adults: form.adults,
+          }}
+        />
       </section>
 
       <section className="border-y border-ink-900/8 bg-white/50">

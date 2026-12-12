@@ -1,8 +1,10 @@
 import { getAirport } from "../airports";
+import { attachBookingUrl } from "../booking-links";
 import type {
   CabinClass,
   FareOffer,
   FareSourceId,
+  FlightSegment,
   SearchQuery,
   SourceStatus,
 } from "../types";
@@ -114,13 +116,25 @@ export function getSimulatedSourceStatus(now = new Date()): SourceStatus[] {
   });
 }
 
-export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[] {
-  const origin = query.origin.toUpperCase();
-  const destination = query.destination.toUpperCase();
+function buildLegOffers(
+  query: SearchQuery,
+  now: Date,
+  direction: "out" | "back",
+): FareOffer[] {
+  const origin =
+    direction === "out"
+      ? query.origin.toUpperCase()
+      : query.destination.toUpperCase();
+  const destination =
+    direction === "out"
+      ? query.destination.toUpperCase()
+      : query.origin.toUpperCase();
+  const departDate =
+    direction === "out" ? query.departDate : (query.returnDate as string);
   const cabin = query.cabin ?? "economy";
   const adults = query.adults ?? 1;
   const bucket = minuteBucket(now);
-  const routeSeed = hash(`${origin}-${destination}-${query.departDate}`);
+  const routeSeed = hash(`${origin}-${destination}-${departDate}-${direction}`);
   const dist = distanceBias(origin, destination);
   const base =
     (420 + (routeSeed % 380) + dist * 1180) * cabinMult(cabin) * adults;
@@ -153,7 +167,9 @@ export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[
     const durationMin = Math.round(blockHours * 60);
     const depHour = Math.floor(6 + seeded(routeSeed + i * 11) * 16);
     const depMin = [0, 15, 30, 45][Math.floor(seeded(routeSeed + i * 13) * 4)];
-    const departAt = new Date(`${query.departDate}T${String(depHour).padStart(2, "0")}:${String(depMin).padStart(2, "0")}:00+08:00`);
+    const departAt = new Date(
+      `${departDate}T${String(depHour).padStart(2, "0")}:${String(depMin).padStart(2, "0")}:00+08:00`,
+    );
     const arriveAt = new Date(departAt.getTime() + durationMin * 60_000);
 
     const stopPenalty = 1 + stops * 0.12 - (stops === 0 ? 0.08 : 0);
@@ -171,7 +187,7 @@ export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[
       );
 
       const flightNo = `${airline.code}${100 + ((routeSeed + i) % 800)}`;
-      const segments =
+      const segments: FlightSegment[] =
         stops === 0
           ? [
               {
@@ -197,8 +213,15 @@ export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[
             });
 
       const lowCost = airline.code === "9C";
+      const oneWayQuery = {
+        ...query,
+        origin,
+        destination,
+        departDate,
+        returnDate: undefined,
+      };
       offers.push({
-        id: `${ota.id}-${flightNo}-${query.departDate}-${i}`,
+        id: `${ota.id}-${flightNo}-${departDate}-${direction}-${i}`,
         source: ota.id,
         sourceLabel: ota.label,
         priceCny: price,
@@ -207,6 +230,8 @@ export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[
         stops,
         durationMin,
         segments,
+        tripType: "oneway",
+        bookingUrl: attachBookingUrl(ota.id, oneWayQuery, airline.code),
         baggageKg: lowCost ? (seeded(routeSeed + i + 3) > 0.5 ? 0 : 7) : 20 + (i % 2) * 3,
         refundable: !lowCost && seeded(routeSeed + i + 7) > 0.55,
         changeable: !lowCost && seeded(routeSeed + i + 8) > 0.35,
@@ -219,6 +244,40 @@ export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[
   }
 
   return offers;
+}
+
+export function simulateOffers(query: SearchQuery, now = new Date()): FareOffer[] {
+  const outbound = buildLegOffers(query, now, "out");
+  if (!query.returnDate) return outbound;
+
+  const inbound = buildLegOffers(query, now, "back");
+  const roundOffers: FareOffer[] = [];
+
+  // 同平台、优先同航司配对为往返套票
+  for (const out of outbound) {
+    const candidates = inbound.filter((b) => b.source === out.source);
+    const sameAirline =
+      candidates.find((b) => b.rawAirline === out.rawAirline) ?? candidates[0];
+    if (!sameAirline) continue;
+
+    const roundDiscount = 0.94 + seeded(hash(out.id + sameAirline.id)) * 0.04;
+    const priceCny = Math.round((out.priceCny + sameAirline.priceCny) * roundDiscount);
+    roundOffers.push({
+      ...out,
+      id: `rt-${out.id}-${sameAirline.segments.map((s) => s.flightNo).join("+")}`,
+      priceCny,
+      stops: out.stops + sameAirline.stops,
+      durationMin: out.durationMin + sameAirline.durationMin,
+      returnSegments: sameAirline.segments,
+      tripType: "roundtrip",
+      bookingUrl: attachBookingUrl(out.source, query, out.rawAirline),
+      baggageKg: Math.min(out.baggageKg, sameAirline.baggageKg),
+      refundable: out.refundable && sameAirline.refundable,
+      changeable: out.changeable && sameAirline.changeable,
+    });
+  }
+
+  return roundOffers;
 }
 
 function buildViaSegments(opts: {

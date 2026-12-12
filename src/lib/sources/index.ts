@@ -20,7 +20,9 @@ import {
 function uniqueByFlight(offers: FareOffer[]): FareOffer[] {
   const byFlight = new Map<string, FareOffer[]>();
   for (const offer of offers) {
-    const flightKey = offer.segments.map((s) => s.flightNo).join("+");
+    const outKey = offer.segments.map((s) => s.flightNo).join("+");
+    const backKey = (offer.returnSegments ?? []).map((s) => s.flightNo).join("+");
+    const flightKey = `${outKey}|${backKey}`;
     const list = byFlight.get(flightKey) ?? [];
     list.push(offer);
     byFlight.set(flightKey, list);
