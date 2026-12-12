@@ -1,4 +1,5 @@
-import type { FareOffer, SearchQuery, SourceStatus } from "../types";
+import { attachBookingUrl } from "../booking-links";
+import type { FareOffer, FlightSegment, SearchQuery, SourceStatus } from "../types";
 
 type TokenCache = { accessToken: string; expiresAt: number };
 let tokenCache: TokenCache | null = null;
@@ -132,24 +133,41 @@ export async function searchAmadeus(query: SearchQuery): Promise<FareOffer[]> {
   const now = new Date().toISOString();
 
   return (json.data ?? []).flatMap((item) => {
-    const itinerary = item.itineraries?.[0];
-    const segmentsRaw = itinerary?.segments ?? [];
+    const mapSegs = (
+      segs: NonNullable<
+        NonNullable<(typeof item.itineraries)>[number]["segments"]
+      >,
+      fallbackOrigin: string,
+      fallbackDest: string,
+    ): FlightSegment[] =>
+      segs.map((s) => ({
+        airline: s.carrierCode ?? "XX",
+        airlineName: carriers[s.carrierCode ?? ""] ?? s.carrierCode ?? "Unknown",
+        flightNo: `${s.carrierCode ?? "XX"}${s.number ?? ""}`,
+        origin: s.departure?.iataCode ?? fallbackOrigin,
+        destination: s.arrival?.iataCode ?? fallbackDest,
+        departAt: s.departure?.at ?? now,
+        arriveAt: s.arrival?.at ?? now,
+        durationMin: parseIsoDuration(s.duration),
+      }));
+
+    const outItin = item.itineraries?.[0];
+    const segmentsRaw = outItin?.segments ?? [];
     if (segmentsRaw.length === 0) return [];
 
-    const segments = segmentsRaw.map((s) => ({
-      airline: s.carrierCode ?? "XX",
-      airlineName: carriers[s.carrierCode ?? ""] ?? s.carrierCode ?? "Unknown",
-      flightNo: `${s.carrierCode ?? "XX"}${s.number ?? ""}`,
-      origin: s.departure?.iataCode ?? query.origin,
-      destination: s.arrival?.iataCode ?? query.destination,
-      departAt: s.departure?.at ?? now,
-      arriveAt: s.arrival?.at ?? now,
-      durationMin: parseIsoDuration(s.duration),
-    }));
+    const segments = mapSegs(segmentsRaw, query.origin, query.destination);
+    const returnRaw = item.itineraries?.[1]?.segments ?? [];
+    const returnSegments =
+      returnRaw.length > 0
+        ? mapSegs(returnRaw, query.destination, query.origin)
+        : undefined;
 
     const bags =
       item.travelerPricings?.[0]?.fareDetailsBySegment?.[0]?.includedCheckedBags;
     const baggageKg = bags?.weight ?? (bags?.quantity ? bags.quantity * 23 : 0);
+    const outDur = parseIsoDuration(outItin?.duration);
+    const retDur = parseIsoDuration(item.itineraries?.[1]?.duration);
+    const airline = segments[0]?.airline;
 
     return [
       {
@@ -159,9 +177,14 @@ export async function searchAmadeus(query: SearchQuery): Promise<FareOffer[]> {
         priceCny: Math.round(Number(item.price?.total ?? 0)),
         currency: item.price?.currency ?? "CNY",
         cabin: query.cabin ?? "economy",
-        stops: Math.max(0, segments.length - 1),
-        durationMin: parseIsoDuration(itinerary?.duration),
+        stops:
+          Math.max(0, segments.length - 1) +
+          (returnSegments ? Math.max(0, returnSegments.length - 1) : 0),
+        durationMin: outDur + retDur,
         segments,
+        returnSegments,
+        tripType: returnSegments ? ("roundtrip" as const) : ("oneway" as const),
+        bookingUrl: attachBookingUrl("amadeus", query, airline),
         baggageKg,
         refundable: false,
         changeable: false,

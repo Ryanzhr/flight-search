@@ -41,6 +41,8 @@ export interface FlightSegment {
   durationMin: number;
 }
 
+export type TripType = "oneway" | "roundtrip";
+
 export interface FareOffer {
   id: string;
   source: FareSourceId;
@@ -51,6 +53,11 @@ export interface FareOffer {
   stops: number;
   durationMin: number;
   segments: FlightSegment[];
+  /** 往返时的回程航段 */
+  returnSegments?: FlightSegment[];
+  tripType: TripType;
+  /** 对应平台订票/搜索页，可直接跳转核对与下单 */
+  bookingUrl: string;
   baggageKg: number;
   refundable: boolean;
   changeable: boolean;

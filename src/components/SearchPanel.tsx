@@ -6,6 +6,8 @@ export type SearchFormState = {
   origin: string;
   destination: string;
   departDate: string;
+  returnDate: string;
+  tripType: "oneway" | "roundtrip";
   adults: number;
   cabin: "economy" | "premium" | "business";
   hourlyValueCny: number;
@@ -15,10 +17,14 @@ export type SearchFormState = {
 export function defaultForm(): SearchFormState {
   const d = new Date();
   d.setDate(d.getDate() + 14);
+  const r = new Date(d);
+  r.setDate(r.getDate() + 5);
   return {
     origin: "PEK",
     destination: "SHA",
     departDate: d.toISOString().slice(0, 10),
+    returnDate: r.toISOString().slice(0, 10),
+    tripType: "oneway",
     adults: 1,
     cabin: "economy",
     hourlyValueCny: 80,
@@ -45,12 +51,33 @@ export function SearchPanel({
 
   return (
     <form
-      className="grid w-full gap-3 md:grid-cols-[1.1fr_auto_1.1fr_1fr_auto] md:items-end"
+      className="grid w-full gap-3 md:grid-cols-[1.1fr_auto_1.1fr_1fr_1fr_auto] md:items-end"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit();
       }}
     >
+      <div className="col-span-full flex gap-4 text-sm text-white/80">
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="radio"
+            name="tripType"
+            checked={value.tripType === "oneway"}
+            onChange={() => set("tripType", "oneway")}
+          />
+          单程
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <input
+            type="radio"
+            name="tripType"
+            checked={value.tripType === "roundtrip"}
+            onChange={() => set("tripType", "roundtrip")}
+          />
+          往返
+        </label>
+      </div>
+
       <label className="block">
         <span className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-skyline-300">
           出发
@@ -102,9 +129,33 @@ export function SearchPanel({
           type="date"
           className="w-full border-0 border-b border-white/25 bg-transparent pb-2 text-lg text-foam outline-none transition focus:border-amber-400 [color-scheme:dark]"
           value={value.departDate}
-          onChange={(e) => set("departDate", e.target.value)}
+          onChange={(e) => {
+            const departDate = e.target.value;
+            const next = { ...value, departDate };
+            if (value.tripType === "roundtrip" && value.returnDate < departDate) {
+              next.returnDate = departDate;
+            }
+            onChange(next);
+          }}
         />
       </label>
+
+      {value.tripType === "roundtrip" ? (
+        <label className="block">
+          <span className="mb-1.5 block text-xs uppercase tracking-[0.14em] text-skyline-300">
+            返程日期
+          </span>
+          <input
+            type="date"
+            min={value.departDate}
+            className="w-full border-0 border-b border-white/25 bg-transparent pb-2 text-lg text-foam outline-none transition focus:border-amber-400 [color-scheme:dark]"
+            value={value.returnDate}
+            onChange={(e) => set("returnDate", e.target.value)}
+          />
+        </label>
+      ) : (
+        <div className="hidden md:block" aria-hidden />
+      )}
 
       <button
         type="submit"

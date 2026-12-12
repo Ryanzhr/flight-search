@@ -17,6 +17,8 @@ function offer(partial: Partial<FareOffer> & Pick<FareOffer, "id" | "priceCny" |
     sourceLabel: "携程",
     currency: "CNY",
     cabin: "economy",
+    tripType: "oneway",
+    bookingUrl: "https://flights.ctrip.com/online/list/oneway-PEK-SHA?depdate=2026-12-01",
     baggageKg: 20,
     refundable: true,
     changeable: true,

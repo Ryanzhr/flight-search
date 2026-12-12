@@ -27,11 +27,19 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "出发地与目的地不能相同" }, { status: 400 });
   }
 
+  const returnDate = sp.get("returnDate") || undefined;
+  if (returnDate && returnDate < departDate) {
+    return NextResponse.json(
+      { error: "返程日期不能早于出发日期" },
+      { status: 400 },
+    );
+  }
+
   const query: SearchQuery = {
     origin,
     destination,
     departDate,
-    returnDate: sp.get("returnDate") || undefined,
+    returnDate,
     adults: Number(sp.get("adults") || 1),
     cabin: (sp.get("cabin") as CabinClass) || "economy",
     flexibleDays: Number(sp.get("flexibleDays") || 0),
