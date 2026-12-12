@@ -1,6 +1,9 @@
 "use client";
 
-import { buildPeerBookingLinks } from "@/lib/booking-links";
+import {
+  bookingButtonLabel,
+  buildPeerBookingLinks,
+} from "@/lib/booking-links";
 import type { FlightSegment, RankedOffer } from "@/lib/types";
 import { Sparkline } from "./Sparkline";
 import { ValueMeter } from "./ValueMeter";
@@ -146,7 +149,7 @@ export function OfferList({
                 {offer.changeable ? " · 可改期" : ""}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <span className="text-[11px] text-ink-700/45">其他平台核对</span>
+                <span className="text-[11px] text-ink-700/45">免登录网页比价</span>
                 {peers.map((p) => (
                   <a
                     key={p.id}
@@ -168,14 +171,20 @@ export function OfferList({
               {offer.tripType === "roundtrip" && (
                 <div className="text-[11px] text-ink-700/50">往返总价</div>
               )}
+              <p className="mt-1 text-[11px] text-ink-700/45">
+                样本参考 · {offer.sourceLabel}
+              </p>
               <a
                 href={offer.bookingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-3 inline-flex w-full items-center justify-center bg-ink-900 px-3 py-2.5 text-sm font-medium text-foam transition hover:bg-skyline-600"
               >
-                去{offer.sourceLabel}订票
+                {bookingButtonLabel(offer.source, offer.sourceLabel)}
               </a>
+              <p className="mt-1.5 text-[10px] leading-snug text-ink-700/40">
+                跳转网页报价列表，无需扫码/登录即可看航班与价格
+              </p>
               <button
                 type="button"
                 onClick={() => onAlert(offer)}

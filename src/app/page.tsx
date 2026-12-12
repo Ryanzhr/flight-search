@@ -188,11 +188,14 @@ export default function Home() {
                 : "正在拉取多源报价…"}
             </p>
           </div>
-          {result?.mode === "sample" && (
-            <p className="max-w-sm text-xs leading-relaxed text-ink-700/55">
-              样本行情仅供比价参考；点击「去××订票」跳转对应平台核对真实票价与下单。
-            </p>
-          )}
+          <p className="max-w-sm text-xs leading-relaxed text-ink-700/55">
+            样本价仅供参考。点击报价按钮跳转 Trip.com / Google 航班 / Kayak / Skyscanner
+            网页列表，免登录即可查看航班与价格
+            {form.tripType === "roundtrip"
+              ? `；当前往返 ${form.departDate} → ${form.returnDate}`
+              : ""}
+            。
+          </p>
         </div>
 
         {error && (
@@ -207,11 +210,20 @@ export default function Home() {
         )}
 
         <div className="mb-10">
+          {form.tripType === "roundtrip" && (
+            <p className="mb-2 text-xs text-ink-700/55">
+              下方日期条只改<strong className="font-medium text-ink-800">去程</strong>
+              ；返程请在顶部「返程日期」中选择（当前 {form.returnDate}）。
+            </p>
+          )}
           <CalendarStrip
             days={calendar}
             selected={form.departDate}
             onSelect={(date) => {
               const next = { ...form, departDate: date };
+              if (form.tripType === "roundtrip" && form.returnDate < date) {
+                next.returnDate = date;
+              }
               setForm(next);
               void runSearch(next);
             }}
